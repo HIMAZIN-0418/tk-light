@@ -83,7 +83,6 @@ $('connect').onclick=async()=>{
   try{
     if(!navigator.bluetooth)throw new Error('nobluetooth');
     dev=await Promise.race([navigator.bluetooth.requestDevice({filters:[{name:'TK_Light2'}],optionalServices:[S]}),new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),15000))]);
-    dev.addEventListener('gattserverdisconnected',onLost);
     const svc=await Promise.race([(async()=>(await dev.gatt.connect()).getPrimaryService(S))(),new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),10000))]);
     ch=await svc.getCharacteristic(C);
     busy=false;st.textContent='';paint();await send();
