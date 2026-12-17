@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>TKライト制御装置</title>
+<style>
+body{font-family:sans-serif;padding:20px;padding-top:calc(20px + env(safe-area-inset-top));padding-bottom:calc(20px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent;touch-action:manipulation;color:#222;max-width:480px;margin:0 auto;background:#fff}
+body.dark{background:#000;color:#fff}
+button{font-size:22px;font-weight:bold;padding:22px;min-height:64px;border-radius:10px;border:2px solid #ddd;background:#fff;color:#555;width:100%}
+button.on{background:#1565c0;color:#fff;border-color:#1565c0}
+body.dark button{background:#1a1a1a;color:#ccc;border-color:#333}
+body.dark button.on{background:#1565c0;color:#fff;border-color:#1565c0}
+#connect{background:#fff;color:#1565c0;border-color:#1565c0}
+body.dark #connect{background:#000;color:#90caf9;border-color:#90caf9}
+body.off #connect{animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.55}}
+body.off>.lamp{opacity:.35;pointer-events:none}
+#status{color:#777;text-align:center;margin:8px}
+button:disabled{background:#eee;color:#aaa;border-color:#ddd}
+.lamp{margin:28px 0}
+.head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+.name{font-size:32px;font-weight:bold}
+.bright{font-size:20px;font-weight:bold;color:#777}
+.body{display:flex;align-items:center;gap:20px}
+.body button{width:42%;aspect-ratio:1;font-size:26px}
+.slider{flex:1}
+input{width:100%;height:56px;-webkit-appearance:none;appearance:none;background:transparent}
+input::-webkit-slider-runnable-track{height:4px;background:#f9a825;border-radius:2px}
+input::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:48px;background:#222;border-radius:7px;margin-top:-22px}
+input::-moz-range-track{height:4px;background:#f9a825;border-radius:2px}
+input::-moz-range-thumb{width:14px;height:48px;background:#222;border:none;border-radius:7px}
+body.dark input::-webkit-slider-thumb{background:#fff}
+body.dark input::-moz-range-thumb{background:#fff}
+input:disabled{opacity:.25}
+.scale{position:relative;height:28px;color:#777;font-size:20px;font-weight:bold}
+.scale span{position:absolute;transform:translateX(-50%)}
+.scale span:nth-child(1){left:7px}
+.scale span:nth-child(2){left:50%}
+.scale span:nth-child(3){left:calc(100% - 7px)}
+</style></head><body class="off">
+<button id="connect">接続</button>
+<div id="status"></div>
+
+<div class="lamp">
+<div class="head"><div class="name">白</div><div class="bright">照度</div></div>
+<div class="body">
+<button id="whiteBtn" disabled>OFF</button>
+<div class="slider"><input type="range" id="whiteB" disabled min="0" max="2" step="1" value="1">
+<div class="scale"><span>L</span><span>N</span><span>H</span></div></div>
+</div></div>
+
+<div class="lamp">
+<div class="head"><div class="name">赤</div><div class="bright">照度</div></div>
+<div class="body">
+<button id="redBtn" disabled>OFF</button>
+<div class="slider"><input type="range" id="redB" disabled min="0" max="2" step="1" value="1">
+<div class="scale"><span>L</span><span>N</span><span>H</span></div></div>
+</div></div>
+
+<script>
+const S='12345678-1234-1234-1234-1234567890ab',
+C='12345678-1234-1234-1234-1234567890ac';
+const LEVELS=[80,160,255];
+let ch=null,whiteOn=false,redOn=false;
+const st=document.getElementById('status');
+const $=id=>document.getElementById(id);
+function paint(){
+  $('whiteBtn').textContent=whiteOn?'ON':'OFF';
+  $('whiteBtn').classList.toggle('on',whiteOn);
+  $('redBtn').textContent=redOn?'ON':'OFF';
+  $('redBtn').classList.toggle('on',redOn);
+  $('whiteB').disabled=!whiteOn;
+  $('redB').disabled=!redOn;
+}
+async function send(){
+  paint();
+  if(!ch)return;
+  await ch.writeValue(new Uint8Array([
+    whiteOn?LEVELS[+$('whiteB').value]:0,
+    redOn?LEVELS[+$('redB').value]:0]));
+}
+$('whiteBtn').onclick=()=>{whiteOn=!whiteOn;send()};
+$('redBtn').onclick=()=>{redOn=!redOn;send()};
+$('whiteB').oninput=send;
+$('redB').oninput=send;
+async function connectTo(d){
+  const sv=await (await d.gatt.connect()).getPrimaryService(S);
+  ch=await sv.getCharacteristic(C);
+  document.body.classList.remove('off');
+  ['whiteBtn','redBtn'].forEach(id=>$(id).disabled=false);
+  st.textContent='接続中';
+  send();
+}
+$('connect').onclick=async()=>{
+  try{
+    const d=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[S]});
+    await connectTo(d);
+  }catch(e){
+    st.textContent=navigator.bluetooth
+      ? '接続できませんでした。ライトの電源と距離を確認してください'
+      : 'このブラウザでは使えません。iPhoneはBluefy、AndroidはChromeで開いてください';
+  }
+};
+const mq=matchMedia('(prefers-color-scheme: dark)');
+const applyTheme=()=>document.body.classList.toggle('dark',mq.matches);
+mq.addEventListener('change',applyTheme);applyTheme();
+if(!navigator.bluetooth)st.textContent='iPhoneはBluefy、AndroidはChromeで開いてください';
+paint();
+if(navigator.bluetooth&&navigator.bluetooth.getDevices){
+  navigator.bluetooth.getDevices().then(async ds=>{
+    const d=ds.find(x=>x.name==='TKライト制御装置');
+    if(d){try{await connectTo(d)}catch(e){}}
+  }).catch(()=>{});
+}
+</script></body></html>
