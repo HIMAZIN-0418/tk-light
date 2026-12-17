@@ -82,16 +82,16 @@ $('connect').onclick=async()=>{
   if(busy||ch)return;busy=true;st.textContent='接続中…';
   try{
     if(!navigator.bluetooth)throw new Error('nobluetooth');
-    dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'TK_'}],optionalServices:[S]});
+    dev=await Promise.race([navigator.bluetooth.requestDevice({filters:[{namePrefix:'TK_'}],optionalServices:[S]}),new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),15000))]);
     dev.addEventListener('gattserverdisconnected',onLost);
-    const sv=await (await dev.gatt.connect()).getPrimaryService(S);
+    const sv=await Promise.race([(async()=> (await dev.gatt.connect()).getPrimaryService(S))(),new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),10000))]);
     ch=await sv.getCharacteristic(C);
     st.textContent='';await send();
   }catch(e){
     ch=null;
     st.textContent=e.message==='nobluetooth'
       ?'このブラウザでは使えません。iPhoneはBluefy、AndroidはChromeで開いてください'
-      :'接続できませんでした。ライトの電源と距離を確認してください';
+      :e.message==='timeout'?'タイムアウトしました。もう一度接続を押してください':'接続できませんでした。ライトの電源と距離を確認してください';
     paint();
   }finally{busy=false}
 };
