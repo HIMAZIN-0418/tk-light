@@ -66,7 +66,7 @@ function paint(){
   $('redBtn').textContent=redOn?'ON':'OFF';$('redBtn').classList.toggle('on',redOn);
   $('whiteB').disabled=!whiteOn||!ch;$('redB').disabled=!redOn||!ch;
   $('whiteBtn').disabled=!ch;$('redBtn').disabled=!ch;
-  $('connect').textContent=ch?'接続中':'接続';
+  $('connect').textContent=busy?'接続中…':ch?'接続中':'接続';
   document.body.classList.toggle('off',!ch);
 }
 async function send(){
@@ -74,26 +74,24 @@ async function send(){
   try{await ch.writeValue(new Uint8Array([whiteOn?LEVELS[+$('whiteB').value]:0,redOn?LEVELS[+$('redB').value]:0]))}
   catch(e){onLost()}
 }
-function onLost(){ch=null;st.textContent='切断されました';paint()}
+function onLost(){ch=null;busy=false;st.textContent='切断されました';paint()}
 $('whiteBtn').onclick=()=>{whiteOn=!whiteOn;send()};
 $('redBtn').onclick=()=>{redOn=!redOn;send()};
 $('whiteB').oninput=send;$('redB').oninput=send;
 $('connect').onclick=async()=>{
-  if(busy||ch)return;busy=true;st.textContent='接続中…';
+  if(busy||ch)return;busy=true;st.textContent='';paint();
   try{
     if(!navigator.bluetooth)throw new Error('nobluetooth');
-    dev=await Promise.race([navigator.bluetooth.requestDevice({filters:[{namePrefix:'TK_'}],optionalServices:[S]}),new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),15000))]);
+    dev=await Promise.race([navigator.bluetooth.requestDevice({filters:[{name:'TK_Light2'}],optionalServices:[S]}),new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),15000))]);
     dev.addEventListener('gattserverdisconnected',onLost);
-    const sv=await Promise.race([(async()=> (await dev.gatt.connect()).getPrimaryService(S))(),new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),10000))]);
-    ch=await sv.getCharacteristic(C);
-    st.textContent='';await send();
+    const svc=await Promise.race([(async()=>(await dev.gatt.connect()).getPrimaryService(S))(),new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),10000))]);
+    ch=await svc.getCharacteristic(C);
+    busy=false;st.textContent='';paint();await send();
   }catch(e){
-    ch=null;
-    st.textContent=e.message==='nobluetooth'
-      ?'このブラウザでは使えません。iPhoneはBluefy、AndroidはChromeで開いてください'
-      :e.message==='timeout'?'タイムアウトしました。もう一度接続を押してください':'接続できませんでした。ライトの電源と距離を確認してください';
+    ch=null;busy=false;
+    st.textContent=e.message==='nobluetooth'?'このブラウザでは使えません。iPhoneはBluefy、AndroidはChromeで開いてください':e.message==='timeout'?'タイムアウトしました。もう一度接続を押してください':'接続できませんでした。ライトの電源と距離を確認してください';
     paint();
-  }finally{busy=false}
+  }
 };
 const mq=matchMedia('(prefers-color-scheme: dark)');
 const applyTheme=()=>document.body.classList.toggle('dark',mq.matches);
