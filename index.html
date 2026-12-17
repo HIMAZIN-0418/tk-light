@@ -92,7 +92,7 @@ async function connectTo(d){
 }
 $('connect').onclick=async()=>{
   try{
-    const d=await navigator.bluetooth.requestDevice({filters:[{name:'TK_Lights'}],optionalServices:[S]});
+    const d=await navigator.bluetooth.requestDevice({filters:[{name:'TK_Light2'}],optionalServices:[S]});
     await connectTo(d);
   }catch(e){
     st.textContent=navigator.bluetooth
@@ -107,7 +107,7 @@ if(!navigator.bluetooth)st.textContent='iPhoneはBluefy、AndroidはChromeで開
 paint();
 if(navigator.bluetooth&&navigator.bluetooth.getDevices){
   navigator.bluetooth.getDevices().then(async ds=>{
-    const d=ds.find(x=>x.name==='TK_Lights');
+    const d=ds.find(x=>x.name==='TK_Light2');
     if(d){try{await connectTo(d)}catch(e){}}
   }).catch(()=>{});
 }
