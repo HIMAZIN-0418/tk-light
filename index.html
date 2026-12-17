@@ -74,7 +74,7 @@ async function send(){
   try{await ch.writeValue(new Uint8Array([whiteOn?LEVELS[+$('whiteB').value]:0,redOn?LEVELS[+$('redB').value]:0]))}
   catch(e){onLost()}
 }
-function onLost(){ch=null;busy=false;st.textContent='切断されました';paint()}
+function onLost(){ch=null;busy=false;clearInterval(hb);st.textContent='切断されました';paint()} let hb=null; function startHeartbeat(){clearInterval(hb);hb=setInterval(async()=>{if(!ch)return;try{await ch.readValue()}catch(e){onLost()}},5000)}
 $('whiteBtn').onclick=()=>{whiteOn=!whiteOn;send()};
 $('redBtn').onclick=()=>{redOn=!redOn;send()};
 $('whiteB').oninput=send;$('redB').oninput=send;
@@ -84,8 +84,7 @@ $('connect').onclick=async()=>{
     if(!navigator.bluetooth)throw new Error('nobluetooth');
     dev=await Promise.race([navigator.bluetooth.requestDevice({filters:[{name:'TK_Light2'}],optionalServices:[S]}),new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),15000))]);
     const svc=await Promise.race([(async()=>(await dev.gatt.connect()).getPrimaryService(S))(),new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),10000))]);
-    ch=await svc.getCharacteristic(C);
-    busy=false;st.textContent='';paint();await send();
+    ch=await svc.getCharacteristic(C); await ch.readValue(); busy=false;st.textContent='';paint();await send();startHeartbeat();
   }catch(e){
     ch=null;busy=false;
     st.textContent=e.message==='nobluetooth'?'このブラウザでは使えません。iPhoneはBluefy、AndroidはChromeで開いてください':e.message==='timeout'?'タイムアウトしました。もう一度接続を押してください':'接続できませんでした。ライトの電源と距離を確認してください';
