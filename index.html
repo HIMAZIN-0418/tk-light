@@ -6,11 +6,11 @@
 body{font-family:sans-serif;padding:20px;padding-top:calc(20px + env(safe-area-inset-top));padding-bottom:calc(20px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent;touch-action:manipulation;color:#222;max-width:480px;margin:0 auto;background:#fff}
 body.dark{background:#000;color:#fff}
 button{font-size:22px;font-weight:bold;padding:22px;min-height:64px;border-radius:10px;border:2px solid #ddd;background:#fff;color:#555;width:100%}
-button.on{background:#1565c0;color:#fff;border-color:#1565c0}
+button.on{background:#37baba;color:#fff;border-color:#37baba}
 body.dark button{background:#1a1a1a;color:#ccc;border-color:#333}
-body.dark button.on{background:#1565c0;color:#fff;border-color:#1565c0}
-#connect{background:#fff;color:#1565c0;border-color:#1565c0}
-body.dark #connect{background:#000;color:#90caf9;border-color:#90caf9}
+body.dark button.on{background:#37baba;color:#fff;border-color:#37baba}
+#connect{background:#fff;color:#37baba;border-color:#37baba}
+body.dark #connect{background:#000;color:#37baba;border-color:#37baba}
 body.off #connect{animation:pulse 1.2s infinite}
 @keyframes pulse{50%{opacity:.55}}
 body.off>.lamp{opacity:.35;pointer-events:none}
@@ -82,6 +82,15 @@ async function keepAwake(){
     }
   }catch(e){}
 }
+function syncFromEsp(v){
+  if(!v||v.byteLength<2)return;
+  const w=v.getUint8(0),r=v.getUint8(1);
+  const nearest=x=>LEVELS.reduce((best,lv,i)=>Math.abs(lv-x)<Math.abs(LEVELS[best]-x)?i:best,0);
+  whiteOn=w>0;redOn=r>0;
+  if(w>0)$('whiteB').value=nearest(w);
+  if(r>0)$('redB').value=nearest(r);
+  paint();
+}
 function currentValue(){
   return new Uint8Array([whiteOn?LEVELS[+$('whiteB').value]:0,redOn?LEVELS[+$('redB').value]:0]);
 }
@@ -111,8 +120,9 @@ function hbTick(){
   enqueue(async()=>{
     if(!ch||g!==gen)return;
     try{
-      await withTimeout(ch.readValue(),8000);
+      const v=await withTimeout(ch.readValue(),8000);
       lastOk=Date.now();hbFails=0;
+      syncFromEsp(v); // 設定ページや起動時自動点灯の状態も反映する
     }catch(e){if(g===gen)noteFailure()}
   });
 }
@@ -132,8 +142,9 @@ function lost(){
 async function attach(){
   const svc=await withTimeout((async()=>(await dev.gatt.connect()).getPrimaryService(S))(),10000);
   const c=await withTimeout(svc.getCharacteristic(C),8000);
-  await withTimeout(c.readValue(),8000); // ESPが応答して初めて接続完了
+  const v=await withTimeout(c.readValue(),8000); // ESPが応答して初めて接続完了
   ch=c;lastOk=Date.now();hbFails=0;
+  syncFromEsp(v); // ESPの現在状態に合わせる（上書きしない）
 }
 async function reconnect(){
   if(reconnecting||!dev||!want)return;
@@ -171,7 +182,7 @@ $('connect').onclick=async()=>{
       try{
         await attach();
         want=true;watchDev();busy=false;paint();
-        send();startHeartbeat();keepAwake();
+        startHeartbeat();keepAwake();
         return;
       }catch(e){ch=null}
     }
@@ -180,10 +191,10 @@ $('connect').onclick=async()=>{
     watchDev();
     await attach();
     want=true;busy=false;st.textContent='';paint();
-    send();startHeartbeat();keepAwake();
+    startHeartbeat();keepAwake();
   }catch(e){
     ch=null;busy=false;want=false;
-    st.textContent=e.message==='nobluetooth'?'このブラウザでは使えません。iPhoneはBluefy、AndroidはChromeで開いてください':e.message==='timeout'?'タイムアウトしました。もう一度接続を押してください':'接続できませんでした。ライトの電源と距離を確認してください';
+    st.textContent=e.message==='nobluetooth'?'このブラウザでは使えません。iPhoneはBluefy、AndroidはChromeで開いてください':e.message==='timeout'?'タイムアウトしました。もう一度接続を押してください':e.name==='NotFoundError'?'装置が見つからないか、選択がキャンセルされました':e.name==='SecurityError'?'この開き方ではBluetoothが使えません':'接続できませんでした。ライトの電源と距離を確認してください';
     paint();
   }
 };
