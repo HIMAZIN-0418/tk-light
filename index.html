@@ -57,7 +57,7 @@ input:disabled{opacity:.25}
 </div></div>
 
 <script>
-const S='4fafc201-1fb5-459e-8fcc-c5c9c331914b',C='beb5483e-36e1-4688-b7f5-ea07361b26a8';
+const S='4fafc201-1fb5-459e-8fcc-c5c9c331914b',C='beb5483e-36e1-4688-b7f5-ea07361b26a8',SET='beb5483e-36e1-4688-b7f5-ea07361b26a9';
 const LEVELS=[80,160,255];
 let ch=null,dev=null,whiteOn=false,redOn=false,busy=false;
 let reconnecting=false,want=false,hb=null,queue=Promise.resolve(),sendQueued=false;
@@ -143,6 +143,12 @@ async function attach(){
   const svc=await withTimeout((async()=>(await dev.gatt.connect()).getPrimaryService(S))(),10000);
   const c=await withTimeout(svc.getCharacteristic(C),8000);
   const v=await withTimeout(c.readValue(),8000); // ESPが応答して初めて接続完了
+  try{ // 赤上限を撤廃する（設定のrsを100%に書き換える）
+    const sc=await withTimeout(svc.getCharacteristic(SET),8000);
+    const sv=await withTimeout(sc.readValue(),8000);
+    if(sv.byteLength>=4&&sv.getUint8(1)!==100)
+      await withTimeout(sc.writeValue(new Uint8Array([sv.getUint8(0),100,sv.getUint8(2),sv.getUint8(3)])),8000);
+  }catch(e){}
   ch=c;lastOk=Date.now();hbFails=0;
   syncFromEsp(v); // ESPの現在状態に合わせる（上書きしない）
 }
