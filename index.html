@@ -48,6 +48,7 @@ input:disabled{opacity:.25}
 <div class="scale"><span>L</span><span>N</span><span>H</span></div></div>
 </div></div>
 
+<button id="swap" style="width:100%;padding:10px;margin:4px 0;font-size:15px;border-radius:10px;border:1px solid #999;background:transparent;color:inherit">白⇄赤 入替</button>
 <div class="lamp">
 <div class="head"><div class="name">赤</div><div class="bright">照度</div></div>
 <div class="body">
@@ -60,6 +61,7 @@ input:disabled{opacity:.25}
 const S='4fafc201-1fb5-459e-8fcc-c5c9c331914b',C='beb5483e-36e1-4688-b7f5-ea07361b26a8',SET='beb5483e-36e1-4688-b7f5-ea07361b26a9';
 const LEVELS=[80,160,255];
 let ch=null,dev=null,whiteOn=false,redOn=false,busy=false;
+let swapped=localStorage.getItem('tkSwap')==='1';
 let reconnecting=false,want=false,hb=null,queue=Promise.resolve(),sendQueued=false;
 let lastOk=0,hbFails=0,gen=0,wake=null;
 const $=id=>document.getElementById(id),st=$('status');
@@ -84,7 +86,7 @@ async function keepAwake(){
 }
 function syncFromEsp(v){
   if(!v||v.byteLength<2)return;
-  const w=v.getUint8(0),r=v.getUint8(1);
+  const w=swapped?v.getUint8(1):v.getUint8(0),r=swapped?v.getUint8(0):v.getUint8(1);
   const nearest=x=>LEVELS.reduce((best,lv,i)=>Math.abs(lv-x)<Math.abs(LEVELS[best]-x)?i:best,0);
   whiteOn=w>0;redOn=r>0;
   if(w>0)$('whiteB').value=nearest(w);
@@ -92,7 +94,8 @@ function syncFromEsp(v){
   paint();
 }
 function currentValue(){
-  return new Uint8Array([whiteOn?LEVELS[+$('whiteB').value]:0,redOn?LEVELS[+$('redB').value]:0]);
+  const w=whiteOn?LEVELS[+$('whiteB').value]:0,r=redOn?LEVELS[+$('redB').value]:0;
+  return new Uint8Array(swapped?[r,w]:[w,r]);
 }
 function send(){
   paint();
@@ -178,6 +181,9 @@ function watchDev(){
 $('whiteBtn').onclick=()=>{whiteOn=!whiteOn;send()};
 $('redBtn').onclick=()=>{redOn=!redOn;send()};
 $('whiteB').oninput=send;$('redB').oninput=send;
+const paintSwap=()=>{$('swap').textContent=swapped?'白⇄赤 入替中（タップで戻す）':'白⇄赤 入替'};
+$('swap').onclick=()=>{swapped=!swapped;localStorage.setItem('tkSwap',swapped?'1':'0');paintSwap();send()};
+paintSwap();
 $('connect').onclick=async()=>{
   if(busy||ch)return;
   busy=true;st.textContent='';paint();
